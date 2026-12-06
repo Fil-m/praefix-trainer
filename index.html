@@ -622,6 +622,16 @@ function makeCloze(v){
   }
   return null;
 }
+
+function uaKey(u, excl){
+  const set = new Set();
+  (String(u||'').toLowerCase().match(/[а-яіїєґ'’]{4,}/g) || []).forEach(w => {
+    const k = w.slice(0,4);
+    if(!excl || !excl.has(k)) set.add(k);
+  });
+  return set;
+}
+function overlaps(a, b){ for(const k of a) if(b.has(k)) return true; return false; }
 function stemKey(u){ return (String(u||'').toLowerCase().match(/[а-яіїєґ'’]{5,}/g) || []).map(w => w.slice(0,5)); }
 function nearSynonym(a, b){ const A = stemKey(a), B = stemKey(b); return A.some(x => B.indexOf(x) >= 0); }
 function distractorVerbs(v, field, n){
@@ -662,7 +672,19 @@ function makeQuestion(kind, v, dir, optPool){
       answer:optionVerbs.findIndex(o => o.id === v.id), optionVerbs,
       prompt:v.ua, sub:'корінь ' + v.base};
   }
-  const others = pool0 ? pool0.filter(o => o.id !== v.id) : distractorVerbs(v, 'ua');
+  let others = pool0 ? pool0.filter(o => o.id !== v.id) : distractorVerbs(v, 'ua');
+  if(pool0){
+    /* прибираємо варіанти, чий переклад збігається з правильним (та сама відповідь) */
+    const rootStems = uaKey((BY_ID[v.base] || {}).ua || '', null);
+    const correct = uaKey(v.ua, rootStems);
+    const seen = new Set([v.ua]);
+    others = others.filter(o => {
+      if(seen.has(o.ua)) return false;
+      seen.add(o.ua);
+      return !overlaps(uaKey(o.ua, rootStems), correct);
+    });
+    if(others.length < 2) others = distractorVerbs(v, 'ua');
+  }
   const optionVerbs = shuffle([v].concat(others));
   return {kind:'mc_de', v, dir, options:optionVerbs.map(o => o.ua),
     answer:optionVerbs.findIndex(o => o.id === v.id), optionVerbs,
